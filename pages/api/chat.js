@@ -1,6 +1,9 @@
 import prisma from "../../lib/db";
-import { embed } from "../../lib/embedder";
-import { searchSimilarChunks } from "../../lib/vectorSearch";
+import { embedQuery } from "../../lib/embedder";
+import {
+  DEFAULT_MIN_SIMILARITY,
+  searchSimilarChunks,
+} from "../../lib/vectorSearch";
 import { streamRAGAnswer } from "../../lib/claudeRAG";
 
 export const config = {
@@ -61,6 +64,7 @@ export default async function handler(req, res) {
     conversationId = null,
     image = null,
     regenerate = false,
+    minSimilarity = DEFAULT_MIN_SIMILARITY,
   } = req.body || {};
 
   const trimmedMessage = typeof message === "string" ? message.trim() : "";
@@ -140,14 +144,15 @@ export default async function handler(req, res) {
     });
   }
 
-  // Embed question and retrieve Top-5 chunks BEFORE switching to SSE if keys/DB fail early
+  // Embed question (cached) and retrieve Top-5 chunks above similarity threshold BEFORE switching to SSE
   let sources = [];
   try {
-    const queryEmbedding = await embed(trimmedMessage);
+    const queryEmbedding = await embedQuery(trimmedMessage);
     sources = await searchSimilarChunks({
       queryEmbedding,
       documentId: scopedDocId,
       topK: 5,
+      minSimilarity,
     });
   } catch (err) {
     return res.status(500).json({
